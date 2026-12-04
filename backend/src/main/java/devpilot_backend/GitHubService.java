@@ -1,0 +1,138 @@
+package devpilot_backend;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+
+
+@Service
+public class GitHubService {
+
+    private final RestClient restClient;
+
+    public GitHubService() {
+        this.restClient = RestClient.builder()
+                .baseUrl("https://api.github.com")
+                .build();
+    }
+
+    public GitHubRepository getRepository(String owner, String repository) {
+
+        return restClient
+                .get()
+                .uri("/repos/{owner}/{repository}", owner, repository)
+                .retrieve()
+                .body(GitHubRepository.class);
+    }
+
+    public GitHubRepository getRepositoryFromUrl(String githubUrl) {
+
+    String cleanedUrl = githubUrl.trim();
+
+    if (!cleanedUrl.startsWith("https://github.com/")) {
+        throw new IllegalArgumentException(
+                "Invalid GitHub URL");
+    }
+
+    String path = cleanedUrl
+            .replace("https://github.com/", "")
+            .replaceAll("/$", "");
+
+    String[] parts = path.split("/");
+
+    if (parts.length != 2 ||
+            parts[0].isBlank() ||
+            parts[1].isBlank()) {
+
+        throw new IllegalArgumentException(
+                "Invalid GitHub repository URL");
+    }
+
+    String owner = parts[0];
+    String repository = parts[1];
+
+    return getRepository(owner, repository);
+}
+
+public List<GitHubFile> getRepositoryFiles(
+        String owner,
+        String repository) {
+
+    List<GitHubFile> files = new ArrayList<>();
+
+    getRepositoryFilesRecursive(
+            owner,
+            repository,
+            "",
+            files);
+
+    return files;
+}
+
+private void getRepositoryFilesRecursive(
+        String owner,
+        String repository,
+        String path,
+        List<GitHubFile> files) {
+
+    GitHubFile[] contents = restClient
+            .get()
+            .uri(uriBuilder -> uriBuilder
+                    .path("/repos/{owner}/{repository}/contents/{path}")
+                    .build(owner, repository, path))
+            .retrieve()
+            .body(GitHubFile[].class);
+
+    if (contents == null) {
+        return;
+    }
+
+    for (GitHubFile file : contents) {
+
+        if ("file".equals(file.getType())
+        && isSupportedFile(file.getPath())) {
+
+    files.add(file);
+}
+
+        if ("dir".equals(file.getType())) {
+            getRepositoryFilesRecursive(
+                    owner,
+                    repository,
+                    file.getPath(),
+                    files);
+        }
+    }
+}
+
+private boolean isSupportedFile(String path) {
+
+    String lowerCasePath = path.toLowerCase();
+
+    return lowerCasePath.endsWith(".java")
+            || lowerCasePath.endsWith(".js")
+            || lowerCasePath.endsWith(".jsx")
+            || lowerCasePath.endsWith(".ts")
+            || lowerCasePath.endsWith(".tsx")
+            || lowerCasePath.endsWith(".py")
+            || lowerCasePath.endsWith(".html")
+            || lowerCasePath.endsWith(".css")
+            || lowerCasePath.endsWith(".md")
+            || lowerCasePath.endsWith(".json")
+            || lowerCasePath.endsWith(".xml")
+            || lowerCasePath.endsWith(".yml")
+            || lowerCasePath.endsWith(".yaml");
+}
+
+public String getFileContent(String downloadUrl) {
+
+    return RestClient.builder()
+            .build()
+            .get()
+            .uri(downloadUrl)
+            .retrieve()
+            .body(String.class);
+}
+}
