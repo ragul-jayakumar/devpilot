@@ -18,4 +18,5 @@ public class HelloController {
 
 
     // Testing DevPilot incremental indexing
+    // Testing modified file detection - version 2
 }
