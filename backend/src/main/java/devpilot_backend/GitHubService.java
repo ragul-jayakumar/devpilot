@@ -13,10 +13,20 @@ public class GitHubService {
     private final RestClient restClient;
 
     public GitHubService() {
-        this.restClient = RestClient.builder()
-                .baseUrl("https://api.github.com")
-                .build();
+    String githubToken = System.getenv("GITHUB_TOKEN");
+
+    RestClient.Builder builder = RestClient.builder()
+            .baseUrl("https://api.github.com");
+
+    if (githubToken != null && !githubToken.isBlank()) {
+        builder.defaultHeader(
+                "Authorization",
+                "Bearer " + githubToken
+        );
     }
+
+    this.restClient = builder.build();
+}
 
     public GitHubRepository getRepository(String owner, String repository) {
 

@@ -28,4 +28,52 @@ public class CodeChunk {
 
     public CodeChunk() {
     }
+
+    // Getters
+
+    public Long getId() {
+        return id;
+    }
+
+    public RepositoryFile getFile() {
+        return file;
+    }
+
+    public int getChunkIndex() {
+        return chunkIndex;
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public int getStartLine() {
+        return startLine;
+    }
+
+    public int getEndLine() {
+        return endLine;
+    }
+
+    // Setters
+
+    public void setFile(RepositoryFile file) {
+        this.file = file;
+    }
+
+    public void setChunkIndex(int chunkIndex) {
+        this.chunkIndex = chunkIndex;
+    }
+
+    public void setContent(String content) {
+        this.content = content;
+    }
+
+    public void setStartLine(int startLine) {
+        this.startLine = startLine;
+    }
+
+    public void setEndLine(int endLine) {
+        this.endLine = endLine;
+    }
 }

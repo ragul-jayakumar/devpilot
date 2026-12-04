@@ -10,19 +10,22 @@ public class IndexingService {
     private final RepositoryRepository repositoryRepository;
     private final RepositoryFileRepository repositoryFileRepository;
     private final CodeChunkRepository codeChunkRepository;
+    private final ChunkingService chunkingService;
 
     public IndexingService(
         ProjectService projectService,
         GitHubService gitHubService,
         RepositoryRepository repositoryRepository,
         RepositoryFileRepository repositoryFileRepository,
-        CodeChunkRepository codeChunkRepository) {
+        CodeChunkRepository codeChunkRepository,
+        ChunkingService chunkingService) {
 
     this.projectService = projectService;
     this.gitHubService = gitHubService;
     this.repositoryRepository = repositoryRepository;
     this.repositoryFileRepository = repositoryFileRepository;
     this.codeChunkRepository = codeChunkRepository;
+    this.chunkingService = chunkingService;
 }
 
     public Repository indexRepository(Long projectId) {
@@ -126,7 +129,25 @@ System.out.println("CONTENT FETCHED: " + githubFile.getPath());
     repositoryFile.setPath(githubFile.getPath());
     repositoryFile.setSha(githubFile.getSha());
 
-    repositoryFileRepository.save(repositoryFile);
+    // Save the file first to generate its database ID
+repositoryFile = repositoryFileRepository.save(repositoryFile);
+
+// Split the file content into chunks
+var chunks = chunkingService.createChunks(
+        repositoryFile,
+        content
+);
+
+System.out.println(
+        "CHUNKS CREATED: " + chunks.size()
+);
+
+// Save all chunks in PostgreSQL
+codeChunkRepository.saveAll(chunks);
+
+System.out.println(
+        "CHUNKS SAVED: " + githubFile.getPath()
+);
 }
 
 
