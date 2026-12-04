@@ -111,6 +111,12 @@ System.out.println("OLD CHUNKS DELETED");
                 "NEW FILE: " + githubFile.getPath());
     }
 
+    String content = gitHubService.getFileContent(
+        githubFile.getDownloadUrl()
+);
+
+System.out.println("CONTENT FETCHED: " + githubFile.getPath());
+
     // Save new or modified file
     RepositoryFile repositoryFile = existingFile.orElse(
             new RepositoryFile());
