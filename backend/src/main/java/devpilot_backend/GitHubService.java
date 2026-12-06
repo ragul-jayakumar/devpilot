@@ -28,14 +28,28 @@ public class GitHubService {
     this.restClient = builder.build();
 }
 
-    public GitHubRepository getRepository(String owner, String repository) {
+    // public GitHubRepository getRepository(String owner, String repository) {
 
-        return restClient
-                .get()
-                .uri("/repos/{owner}/{repository}", owner, repository)
-                .retrieve()
-                .body(GitHubRepository.class);
-    }
+    //     return restClient
+    //             .get()
+    //             .uri("/repos/{owner}/{repository}", owner, repository)
+    //             .retrieve()
+    //             .body(GitHubRepository.class);
+    // }
+
+    public GitHubRepository getRepository(
+        String owner,
+        String repository) {
+
+    System.out.println("Testing GitHub RestClient...");
+
+    return restClient
+            .get()
+            .uri("/repos/{owner}/{repository}", owner, repository)
+            .header("User-Agent", "DevPilot")
+            .retrieve()
+            .body(GitHubRepository.class);
+}
 
     public GitHubRepository getRepositoryFromUrl(String githubUrl) {
 
@@ -117,9 +131,26 @@ private void getRepositoryFilesRecursive(
     }
 }
 
+
 private boolean isSupportedFile(String path) {
 
     String lowerCasePath = path.toLowerCase();
+
+    // Exclude generated and dependency directories
+    if (lowerCasePath.contains("node_modules/")
+            || lowerCasePath.contains("target/")
+            || lowerCasePath.contains("dist/")
+            || lowerCasePath.contains("build/")
+            || lowerCasePath.contains(".git/")) {
+        return false;
+    }
+
+    // Exclude generated and dependency lock files
+    if (lowerCasePath.endsWith("package-lock.json")
+            || lowerCasePath.endsWith("yarn.lock")
+            || lowerCasePath.endsWith("pnpm-lock.yaml")) {
+        return false;
+    }
 
     return lowerCasePath.endsWith(".java")
             || lowerCasePath.endsWith(".js")
@@ -135,6 +166,7 @@ private boolean isSupportedFile(String path) {
             || lowerCasePath.endsWith(".yml")
             || lowerCasePath.endsWith(".yaml");
 }
+
 
 public String getFileContent(String downloadUrl) {
 

@@ -6,6 +6,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Column;
 
 @Entity
 public class CodeChunk {
@@ -20,6 +21,7 @@ public class CodeChunk {
 
     private int chunkIndex;
 
+    @Column(columnDefinition = "TEXT")
     private String content;
 
     private int startLine;
