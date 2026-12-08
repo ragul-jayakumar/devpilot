@@ -64,4 +64,8 @@ public class RepositoryFile {
     public void setSha(String sha) {
         this.sha = sha;
     }
+
+    public void setId(Long id) {
+    this.id = id;
+}
 }

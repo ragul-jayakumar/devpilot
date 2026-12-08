@@ -78,4 +78,8 @@ public class CodeChunk {
     public void setEndLine(int endLine) {
         this.endLine = endLine;
     }
+
+    public void setId(long id) {
+        this.id = id;
+    }
 }
