@@ -12,4 +12,6 @@ public interface RepositoryFileRepository
 
     Optional<RepositoryFile> findByRepository_IdAndPath(
             Long repositoryId, String path);
+
+    void deleteByRepositoryId(Long repositoryId);
 }

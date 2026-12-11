@@ -3,6 +3,7 @@ package devpilot_backend;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -11,19 +12,25 @@ public class EmbeddingService {
 
     private final RestClient restClient;
     private final EmbeddingRepository embeddingRepository;
+    private final String embeddingModel;
 
-   public EmbeddingService(EmbeddingRepository embeddingRepository) {
-    this.embeddingRepository = embeddingRepository;
+    public EmbeddingService(
+            EmbeddingRepository embeddingRepository,
+            @Value("${ollama.base-url}") String ollamaBaseUrl,
+            @Value("${ollama.embedding-model}") String embeddingModel) {
 
-    this.restClient = RestClient.builder()
-            .baseUrl("http://localhost:11434")
-            .build();
-}
+        this.embeddingRepository = embeddingRepository;
+        this.embeddingModel = embeddingModel;
+
+        this.restClient = RestClient.builder()
+                .baseUrl(ollamaBaseUrl)
+                .build();
+    }
 
     public float[] generateEmbedding(String content) {
 
         EmbeddingRequest request = new EmbeddingRequest(
-                "nomic-embed-text",
+                embeddingModel,
                 content
         );
 
@@ -36,9 +43,7 @@ public class EmbeddingService {
         if (response == null ||
                 response.embeddings() == null ||
                 response.embeddings().isEmpty()) {
-            throw new RuntimeException(
-                    "Failed to generate embedding"
-            );
+            throw new RuntimeException("Failed to generate embedding");
         }
 
         List<Double> values = response.embeddings().get(0);
@@ -58,6 +63,35 @@ public class EmbeddingService {
         return embedding;
     }
 
+    public void generateAndSave(Long chunkId, String content) {
+
+        float[] embedding = generateEmbedding(content);
+
+        embeddingRepository.saveEmbedding(chunkId, embedding);
+    }
+
+    public void generateMissingEmbeddings(Long fileId) {
+
+        var missingChunkIds =
+                embeddingRepository.findChunksWithoutEmbeddings(fileId);
+
+        System.out.println(
+                "MISSING EMBEDDINGS: " + missingChunkIds.size()
+        );
+
+        for (Long chunkId : missingChunkIds) {
+
+            String content =
+                    embeddingRepository.getChunkContent(chunkId);
+
+            generateAndSave(chunkId, content);
+
+            System.out.println(
+                    "EMBEDDING GENERATED FOR CHUNK: " + chunkId
+            );
+        }
+    }
+
     private record EmbeddingRequest(
             String model,
             String input
@@ -66,33 +100,4 @@ public class EmbeddingService {
     private record EmbeddingResponse(
             List<List<Double>> embeddings
     ) {}
-
-    public void generateAndSave(Long chunkId, String content) {
-
-    float[] embedding = generateEmbedding(content);
-
-    embeddingRepository.saveEmbedding(chunkId, embedding);
-}
-
-public void generateMissingEmbeddings(Long fileId) {
-
-    var missingChunkIds =
-            embeddingRepository.findChunksWithoutEmbeddings(fileId);
-
-    System.out.println(
-            "MISSING EMBEDDINGS: " + missingChunkIds.size()
-    );
-
-    for (Long chunkId : missingChunkIds) {
-
-        String content =
-                embeddingRepository.getChunkContent(chunkId);
-
-        generateAndSave(chunkId, content);
-
-        System.out.println(
-                "EMBEDDING GENERATED FOR CHUNK: " + chunkId
-        );
-    }
-}
 }

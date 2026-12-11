@@ -219,8 +219,9 @@ for (RepositoryFile existingFile : existingFiles) {
 }
 
         // 15. Update indexing status
-        repository.setIndexStatus("FILES_FETCHED");
+       repository.setIndexStatus("FILES_FETCHED");
+repository.setLastIndexedAt(java.time.LocalDateTime.now());
 
-        return repositoryRepository.save(repository);
+return repositoryRepository.save(repository);
     }
 }

@@ -8,4 +8,6 @@ public interface RepositoryRepository
         extends JpaRepository<Repository, Long> {
 
     Optional<Repository> findByProjectId(Long projectId);
+
+    void deleteByProjectId(Long projectId);
 }

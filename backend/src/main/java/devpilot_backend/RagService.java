@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
 
 import org.springframework.stereotype.Service;
 
@@ -18,26 +19,53 @@ public class RagService {
     private final LlmService llmService;
     private final ObjectMapper objectMapper;
     private final SourceValidationService sourceValidationService;
+    private final ProjectService projectService;
+    private final RepositoryRepository repositoryRepository;
 
     public RagService(
             EmbeddingService embeddingService,
             VectorSearchRepository vectorSearchRepository,
             LlmService llmService,
             ObjectMapper objectMapper,
-            SourceValidationService sourceValidationService) {
+            SourceValidationService sourceValidationService,
+            ProjectService projectService,
+            RepositoryRepository repositoryRepository) {
 
         this.embeddingService = embeddingService;
         this.vectorSearchRepository = vectorSearchRepository;
         this.llmService = llmService;
         this.objectMapper = objectMapper;
         this.sourceValidationService = sourceValidationService;
+        this.projectService = projectService;
+        this.repositoryRepository = repositoryRepository;
     }
 
-    public RagResponse answerQuestion(String question) {
+    public RagResponse answerQuestion(
+        Long projectId,
+        String question) {
 
-        // Step 1: Expand the user's question
-        String expandedQuery =
-                llmService.expandSearchQuery(question);
+    // Step 1: Verify that the project exists
+    projectService.getProjectById(projectId);
+
+    // Step 2: Find the repository connected to this project
+    Repository repository = repositoryRepository
+            .findByProjectId(projectId)
+            .orElseThrow(() -> new IllegalArgumentException(
+                    "No GitHub repository is connected to this project."
+            ));
+
+    // Step 3: Check whether indexing completed
+    if (!"FILES_FETCHED".equals(repository.getIndexStatus())) {
+        throw new IllegalArgumentException(
+                "This project's repository has not been indexed successfully."
+        );
+    }
+
+    Long repositoryId = repository.getId();
+
+    // Step 4: Expand the user's question
+    String expandedQuery =
+            llmService.expandSearchQuery(question);
 
         System.out.println("ORIGINAL QUESTION: " + question);
         System.out.println("EXPANDED QUERY: " + expandedQuery);
@@ -46,14 +74,19 @@ public class RagService {
         float[] questionEmbedding =
                 embeddingService.generateEmbedding(expandedQuery);
 
-        // Step 3: Perform vector search
-        List<SearchResult> vectorResults =
-                vectorSearchRepository.searchSimilarChunks(
-                        questionEmbedding
-                );
-
+        // Step 3: Perform project-specific vector search
+List<SearchResult> vectorResults =
+        vectorSearchRepository.searchSimilarChunks(
+                questionEmbedding,
+                repositoryId
+        );
+        
         // Step 4: Combine keyword and vector results
         Map<Long, SearchResult> combinedResults =
+                new LinkedHashMap<>();
+
+        // Store a relevance score for every retrieved chunk
+        Map<Long, Integer> relevanceScores =
                 new LinkedHashMap<>();
 
         // Ignore generic words
@@ -71,8 +104,26 @@ public class RagService {
         // Extract keywords from the original question
         String[] keywords = question.split("[^a-zA-Z0-9_]+");
 
-        // First, add keyword search results
-        for (String rawKeyword : keywords) {
+        // Prioritize explicitly named service and repository classes
+        List<String> orderedKeywords = new ArrayList<>();
+
+        for (String keyword : keywords) {
+            if (keyword.endsWith("Service")
+                    || keyword.endsWith("Repository")) {
+                orderedKeywords.add(keyword);
+            }
+        }
+
+        // Add remaining keywords afterward
+        for (String keyword : keywords) {
+            if (!keyword.endsWith("Service")
+                    && !keyword.endsWith("Repository")) {
+                orderedKeywords.add(keyword);
+            }
+        }
+
+        // Search using keywords
+        for (String rawKeyword : orderedKeywords) {
 
             String keyword = rawKeyword.toLowerCase();
 
@@ -86,34 +137,53 @@ public class RagService {
             }
 
             List<SearchResult> keywordResults =
-                    vectorSearchRepository.searchByKeyword(keyword);
+        vectorSearchRepository.searchByKeyword(
+                keyword,
+                repositoryId
+        );
 
             for (SearchResult result : keywordResults) {
 
-                combinedResults.putIfAbsent(
-                        result.chunk().getId(),
-                        result
-                );
+                Long chunkId = result.chunk().getId();
+
+                combinedResults.putIfAbsent(chunkId, result);
+
+                // Each keyword match adds 2 relevance points
+                relevanceScores.merge(chunkId, 2, Integer::sum);
             }
         }
 
-        // Next, add the top 5 vector results
-        for (SearchResult result : vectorResults.stream()
-                .limit(5)
-                .toList()) {
+        // Add vector search results
+        for (int i = 0; i < vectorResults.size(); i++) {
 
-            combinedResults.putIfAbsent(
-                    result.chunk().getId(),
-                    result
+            SearchResult result = vectorResults.get(i);
+
+            Long chunkId = result.chunk().getId();
+
+            combinedResults.putIfAbsent(chunkId, result);
+
+            // Higher-ranked vector results receive more points
+            int vectorScore = 10 - i;
+
+            relevanceScores.merge(
+                    chunkId,
+                    vectorScore,
+                    Integer::sum
             );
         }
 
-        // Keep a maximum of 8 results for the LLM
+        // Rank all candidates by their combined relevance score
         List<SearchResult> searchResults =
-                combinedResults.values()
+                combinedResults.entrySet()
                         .stream()
+                        .sorted((a, b) -> Integer.compare(
+                                relevanceScores.get(b.getKey()),
+                                relevanceScores.get(a.getKey())
+                        ))
                         .limit(8)
+                        .map(Map.Entry::getValue)
                         .toList();
+
 
         System.out.println(
                 "TOTAL COMBINED RESULTS: " + searchResults.size()
